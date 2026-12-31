@@ -4,7 +4,7 @@ const FIREBASE = {apiKey:"AIzaSyBh2eMWGeyFR7vcvQapg0nYaQTNz55I0I8",authDomain:"s
 const BASE={zap:'',abre:9,fecha:19,promos:[],servicos:[
 ['Manicure',40,35,0],['Pedicure',50,40,0],['Pé e mão',90,70,0],['Esmaltação em gel',60,50,21],['Alongamento em gel',150,100,21],
 ['Manutenção do alongamento',90,85,21],['Spa dos pés',60,120,0],['Remoção de gel',30,30,0],['Banho de gel',60,65,0]].map(([n,d,p,r])=>({n,d,p,r}))};
-let cfg=BASE,ags=[],slots=[],dono=location.hash==='#studio',aba='Agenda',dia,logado=!FIREBASE,db,pix='',senha='';
+let cfg=BASE,ags=[],slots=[],dono=location.hash==='#studio',aba='Agenda',dia,logado=!FIREBASE,db,pix='',senha='',livre=false;
 const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const hoje=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -63,6 +63,7 @@ const item=a=>card(`${br(a.data)} ${hm(a.ini)} - ${esc(a.nome)}`,`${esc(a.servic
  (a.status!=='feito'?bt('Cancelar',`status('${a.id}','cancelado')`,'g'):''));
 
 function tela(){
+ livre=false;
  if(!dono){m.innerHTML=(cfg.promos.length?'<h2>Promoções</h2>'+cfg.promos.map(p=>card(esc(p),'')).join(''):'')+'<h2>Agende seu horário</h2>'+form();return ligaForm()}
  if(!logado){$('#n').style.display='none';m.innerHTML='<h2>Entrar</h2><form id="l"><input name="e" type="email" placeholder="E-mail" required><input name="p" type="password" placeholder="Senha" required><button class="b">Entrar</button></form>';
   $('#l').onsubmit=e=>{e.preventDefault();firebase.auth().signInWithEmailAndPassword(e.target.e.value,e.target.p.value).catch(()=>alert('E-mail ou senha incorretos.'))};return}
@@ -82,7 +83,7 @@ function tela(){
  if(aba==='Ajustes'){const url=location.href.split('#')[0];
   m.innerHTML=`<h2>Link das clientes</h2><p>${esc(url)}</p>${link(zap('','Agende seu horário: '+url),'Enviar link')}
   <h2>Meu WhatsApp e horário</h2><input id="z" value="${esc(cfg.zap)}" placeholder="WhatsApp com DDD">Abre (hora)<input id="ab" type="number" value="${cfg.abre}">Fecha (hora)<input id="fe" type="number" value="${cfg.fecha}">
-  <h2>Chave Pix</h2><input id="px" value="${esc(pix)}" maxlength="100"><h2>Serviços (preço e minutos)</h2>${cfg.servicos.map((s,i)=>`<b>${esc(s.n)}</b><div class="row"><div><input type="number" id="v${i}" value="${s.p}"></div><div><input type="number" id="t${i}" value="${s.d}"></div></div>`).join('')}${bt('Salvar ajustes','ajustes()')}<h2>Senha do Pix e WhatsApp</h2><p>${senha?'Senha ativa. Ela é pedida para trocar o Pix ou o WhatsApp.':'Crie 4 números para proteger o Pix e o WhatsApp.'}</p>${bt(senha?'Trocar senha':'Criar senha','trocaSenha()','g')}${FIREBASE?'<h2>Conta</h2>'+bt('Sair','sair()','g'):''}`}
+  <h2>Chave Pix</h2><input id="px" value="${esc(pix)}" maxlength="100"><h2>Serviços (preço e minutos)</h2>${cfg.servicos.map((s,i)=>`<b>${esc(s.n)}</b><div class="row"><div><input type="number" id="v${i}" value="${s.p}"></div><div><input type="number" id="t${i}" value="${s.d}"></div></div>`).join('')}${bt('Salvar ajustes','ajustes()')}<h2>Senha do Pix e WhatsApp</h2><p>${senha?'Senha ativa. Ela é pedida para trocar o Pix ou o WhatsApp.':'Crie 4 números para proteger o Pix e o WhatsApp.'}</p>${bt(senha?'Trocar senha':'Criar senha','trocaSenha()','g')}${FIREBASE?'<h2>Conta</h2>'+bt('Sair','sair()','g'):''}`;if(senha)['#z','#px'].forEach(c=>{const i=$(c);i.readOnly=true;i.onclick=destrava})}
 }
 function addPromo(){const v=$('#p').value.trim();if(v){cfg.promos.push(v);salvaCfg().then(tela)}}
 function barras(titulo,dados,fmt){const max=Math.max(1,...dados.map(d=>d[1]));
@@ -95,13 +96,14 @@ function financeiro(){const f=ags.filter(a=>a.status==='feito'),mes=hoje().slice
 function sair(){if(confirm('Sair da conta neste aparelho?')){aba='Agenda';firebase.auth().signOut()}}
 const gravaPriv=async(p,k)=>{if(FIREBASE)await db.doc('private/config').set({pix:p,senha:k});else{ls('pix',p);ls('senha',k)}pix=p;senha=k};
 function confere(){if(!senha)return true;const t=prompt('Digite a senha de 4 números:');if(t===senha)return true;if(t!==null)alert('Senha incorreta.');return false}
+function destrava(){if(livre||!confere())return;livre=true;$('#z').readOnly=$('#px').readOnly=false}
 async function trocaSenha(){if(!confere())return;const n=prompt('Nova senha (4 números):');if(n===null)return;
  if(!/^\d{4}$/.test(n))return alert('Use exatamente 4 números.');
  if(prompt('Repita a nova senha:')!==n)return alert('As senhas não são iguais.');
  try{await gravaPriv(pix,n);alert('Senha salva.');tela()}catch{alert('Senha não salva. Verifique a internet.')}}
 async function ajustes(){const p=$('#px').value.trim(),z=$('#z').value;
- if((p!==pix||z!==cfg.zap)&&!confere()){tela();return}
- try{await gravaPriv(p,senha);cfg.zap=z;cfg.abre=+$('#ab').value;cfg.fecha=+$('#fe').value;cfg.servicos.forEach((s,i)=>{s.p=+$('#v'+i).value;s.d=+$('#t'+i).value});await salvaCfg();alert('Ajustes salvos.')}
+ if((p!==pix||z!==cfg.zap)&&!livre&&!confere()){tela();return}
+ try{await gravaPriv(p,senha);cfg.zap=z;cfg.abre=+$('#ab').value;cfg.fecha=+$('#fe').value;cfg.servicos.forEach((s,i)=>{s.p=+$('#v'+i).value;s.d=+$('#t'+i).value});await salvaCfg();alert('Ajustes salvos.');tela()}
  catch{alert('Não foi possível salvar. Verifique a internet e as regras.')}}
 const inicia=()=>load().then(tela).catch(()=>m.innerHTML='<p>Não foi possível carregar. Verifique a internet e as regras do Firebase.</p>');
 window.onhashchange=()=>location.reload();
